@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8" />
+    <title>AI驱动未来 · 全员提升计划</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            background: #0a1024;
+        }
+
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif;
+            color: #f5f7ff;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* A3 比例 (1 : 1.414)，宽度1200px → 高度约1697px，可直接浏览器另存PNG/打印PDF */
+        .poster {
+            width: 1200px;
+            aspect-ratio: 1 / 1.414;
+            margin: 24px auto;
+            padding: 64px 56px 56px;
+            position: relative;
+            background:
+                radial-gradient(1200px 600px at 80% -10%, rgba(255, 106, 61, 0.18), transparent 60%),
+                radial-gradient(900px 700px at -10% 60%, rgba(76, 124, 255, 0.22), transparent 60%),
+                linear-gradient(160deg, #0a1024 0%, #131b3c 50%, #0a1024 100%);
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            border-radius: 8px;
+        }
+
+        /* 装饰光斑 */
+        .poster::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.06) 1px, transparent 0);
+            background-size: 28px 28px;
+            pointer-events: none;
+            opacity: 0.5;
+        }
+
+        /* 顶部 */
+        .top {
+            position: relative;
+            z-index: 1;
+        }
+
+        .brand-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            color: #b8c0e8;
+            font-size: 14px;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        .brand-row .tag {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            letter-spacing: 2px;
+        }
+
+        .title-block {
+            margin-top: 36px;
+        }
+
+        .kicker {
+            color: #ff8d5c;
+            font-size: 18px;
+            letter-spacing: 8px;
+            font-weight: 600;
+        }
+
+        h1 {
+            font-size: 76px;
+            line-height: 1.05;
+            font-weight: 900;
+            margin-top: 14px;
+            background: linear-gradient(90deg, #ffffff 0%, #c9d4ff 60%, #ff8d5c 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: 2px;
+        }
+
+        .subtitle {
+            margin-top: 18px;
+            font-size: 22px;
+            color: #c9d3f3;
+            letter-spacing: 2px;
+        }
+
+        /* 价值主张 */
+        .value-row {
+            margin-top: 28px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+        }
+
+        .value {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 14px 16px;
+            border-radius: 12px;
+            font-size: 14px;
+            color: #d8def5;
+        }
+
+        .value b {
+            color: #ffae8a;
+            font-size: 15px;
+            display: block;
+            margin-bottom: 4px;
+            letter-spacing: 1px;
+        }
+
+        /* 三栏课程 */
+        .courses {
+            margin-top: 36px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 22px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .card {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 18px;
+            padding: 28px 24px 24px;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(2px);
+        }
+
+        .card .level-tag {
+            display: inline-block;
+            font-size: 12px;
+            letter-spacing: 4px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 14px;
+        }
+
+        .card.l1 .level-tag {
+            background: rgba(80, 200, 255, 0.18);
+            color: #7cdaff;
+            border: 1px solid rgba(124, 218, 255, 0.4);
+        }
+
+        .card.l2 .level-tag {
+            background: rgba(255, 180, 80, 0.16);
+            color: #ffc97c;
+            border: 1px solid rgba(255, 201, 124, 0.4);
+        }
+
+        .card.l3 .level-tag {
+            background: rgba(255, 106, 61, 0.18);
+            color: #ff9c7d;
+            border: 1px solid rgba(255, 156, 125, 0.4);
+        }
+
+        .card h2 {
+            font-size: 30px;
+            font-weight: 800;
+            margin-bottom: 6px;
+            letter-spacing: 1px;
+        }
+
+        .card .desc {
+            color: #b8c0e8;
+            font-size: 13px;
+            line-height: 1.6;
+            margin-bottom: 18px;
+        }
+
+        .card ul {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 18px;
+        }
+
+        .card li {
+            color: #eaeefb;
+            font-size: 14px;
+            line-height: 1.55;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            background: rgba(255, 255, 255, 0.04);
+            border-left: 3px solid;
+            border-radius: 6px;
+        }
+
+        .card.l1 li {
+            border-left-color: #50c8ff;
+        }
+
+        .card.l2 li {
+            border-left-color: #ffb450;
+        }
+
+        .card.l3 li {
+            border-left-color: #ff6a3d;
+        }
+
+        .card li b {
+            display: block;
+            color: #fff;
+            font-weight: 700;
+            margin-bottom: 2px;
+            font-size: 14px;
+        }
+
+        .card li span {
+            color: #b8c0e8;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .cert {
+            margin-top: 12px;
+            padding: 14px 14px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px dashed rgba(255, 255, 255, 0.18);
+        }
+
+        .cert .cert-title {
+            font-size: 12px;
+            letter-spacing: 3px;
+            color: #b8c0e8;
+            margin-bottom: 8px;
+        }
+
+        .cert .badges {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        .badge.k {
+            background: rgba(80, 200, 255, 0.18);
+            color: #7cdaff;
+            border-color: rgba(124, 218, 255, 0.4);
+        }
+
+        .badge.e {
+            background: rgba(255, 180, 80, 0.16);
+            color: #ffc97c;
+            border-color: rgba(255, 201, 124, 0.4);
+        }
+
+        .badge.p {
+            background: rgba(255, 106, 61, 0.18);
+            color: #ff9c7d;
+            border-color: rgba(255, 156, 125, 0.4);
+        }
+
+        .audience {
+            margin-top: 12px;
+            font-size: 12px;
+            color: #9aa3cc;
+            line-height: 1.6;
+        }
+
+        /* 时间轴 */
+        .timeline {
+            margin-top: 36px;
+            padding: 22px 24px;
+            border-radius: 18px;
+            background: linear-gradient(90deg, rgba(80, 200, 255, 0.10), rgba(255, 180, 80, 0.10), rgba(255, 106, 61, 0.12));
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            position: relative;
+            z-index: 1;
+        }
+
+        .tl-title {
+            font-size: 14px;
+            letter-spacing: 4px;
+            color: #c9d3f3;
+            margin-bottom: 16px;
+        }
+
+        .tl-track {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 0;
+            position: relative;
+        }
+
+        .tl-track::before {
+            content: "";
+            position: absolute;
+            left: 6%;
+            right: 6%;
+            top: 14px;
+            height: 2px;
+            background: linear-gradient(90deg, #50c8ff, #ffb450, #ff6a3d);
+        }
+
+        .tl-step {
+            position: relative;
+            text-align: center;
+            padding: 0 8px;
+        }
+
+        .tl-step .dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #fff;
+            margin: 8px auto 12px;
+            box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
+        }
+
+        .tl-step b {
+            display: block;
+            font-size: 14px;
+            color: #fff;
+            margin-bottom: 4px;
+        }
+
+        .tl-step span {
+            display: block;
+            font-size: 11px;
+            color: #9aa3cc;
+            line-height: 1.5;
+        }
+
+        /* 底部 */
+        .footer {
+            margin-top: 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #9aa3cc;
+            letter-spacing: 2px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .footer .slogan {
+            font-size: 16px;
+            color: #fff;
+            letter-spacing: 6px;
+            font-weight: 600;
+        }
+
+        .footer .slogan .accent {
+            color: #ff8d5c;
+        }
+
+        @media print {
+            body {
+                background: #fff;
+            }
+
+            .poster {
+                box-shadow: none;
+                margin: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="poster">
+        <div class="top">
+            <div class="brand-row">
+                <span class="tag">EGIS · AI ENABLEMENT</span>
+                <span>2026 · 全员AI能力提升</span>
+            </div>
+
+            <div class="title-block">
+                <div class="kicker">AI · DRIVE · FUTURE</div>
+                <h1>AI驱动未来<br />全员提升计划</h1>
+                <div class="subtitle">从认知 → 实战 → 工程：人人都是AI操作员</div>
+            </div>
+
+            <div class="value-row">
+                <div class="value"><b>可衡量</b>每级课程都配考试与认证</div>
+                <div class="value"><b>可上手</b>中级、高级附带实操项目</div>
+                <div class="value"><b>分层进阶</b>初级 → 中级 → 高级三段路径</div>
+                <div class="value"><b>面向业务</b>用业务语言讲AI，零基础也能学</div>
+            </div>
+        </div>
+
+        <div class="courses">
+
+            <!-- 初级 -->
+            <div class="card l1">
+                <span class="level-tag">L1 · 初级</span>
+                <h2>看懂AI，用起来</h2>
+                <div class="desc">建立AI基础认知，在日常工作中开始用大模型与智能体。</div>
+                <ul>
+                    <li><b>大模型基础与Prompt工程</b><span>看懂大模型在干什么，会用Prompt驱动它</span></li>
+                    <li><b>智能体与工具协同</b><span>从"会说"到"会做"，理解Agent与工具调用</span></li>
+                    <li><b>知识库与RAG</b><span>把企业资料喂给AI，让回答有据可查</span></li>
+                    <li><b>Skills：把经验封装成能力</b><span>把团队最佳实践沉淀为AI可复用的技能</span></li>
+                </ul>
+                <div class="cert">
+                    <div class="cert-title">认证形式</div>
+                    <div class="badges">
+                        <span class="badge k">课程</span>
+                        <span class="badge e">考试</span>
+                    </div>
+                </div>
+                <div class="audience">适合人群：全员业务同事 · 建议课时：4 × 60 分钟</div>
+            </div>
+
+            <!-- 中级 -->
+            <div class="card l2">
+                <span class="level-tag">L2 · 中级</span>
+                <h2>设计AI解决方案</h2>
+                <div class="desc">从业务场景出发，独立完成AI方案设计与提示词到智能体的实战。</div>
+                <ul>
+                    <li><b>AI业务场景识别</b><span>哪些场景适合用AI、哪些不适合</span></li>
+                    <li><b>AI解决方案设计的六步法</b><span>需求 → 数据 → 方案 → 验证 → 上线 → 度量</span></li>
+                    <li><b>AI解决方案的运作逻辑</b><span>从一个好用的AI产品里看清运行原理</span></li>
+                    <li><b>从提示词到智能体的全流程实战</b><span>动手做出一个能干活的小Agent</span></li>
+                </ul>
+                <div class="cert">
+                    <div class="cert-title">认证形式</div>
+                    <div class="badges">
+                        <span class="badge k">课程</span>
+                        <span class="badge e">考试</span>
+                        <span class="badge p">实操</span>
+                    </div>
+                </div>
+                <div class="audience">适合人群：业务骨干 / 项目经理 · 建议课时：4 × 90 分钟 + 实操</div>
+            </div>
+
+            <!-- 高级 -->
+            <div class="card l3">
+                <span class="level-tag">L3 · 高级</span>
+                <h2>工程化与原理深耕</h2>
+                <div class="desc">深入大模型与Agent工程，能独立主导企业级AI项目落地。</div>
+                <ul>
+                    <li><b>大模型原理</b><span>从Token到注意力，看清模型为何这样回答</span></li>
+                    <li><b>模型后训练</b><span>SFT/DPO/RLHF：让通用模型变成"我们的"模型</span></li>
+                    <li><b>Agent 工程架构</b><span>规划、记忆、工具、状态机一整套工程方法</span></li>
+                    <li><b>工程落地案例</b><span>真实企业案例复盘，从0到1到规模化</span></li>
+                </ul>
+                <div class="cert">
+                    <div class="cert-title">认证形式</div>
+                    <div class="badges">
+                        <span class="badge k">课程</span>
+                        <span class="badge e">考试</span>
+                        <span class="badge p">实操</span>
+                    </div>
+                </div>
+                <div class="audience">适合人群：技术骨干 / 架构师 · 建议课时：4 × 120 分钟 + 项目</div>
+            </div>
+
+        </div>
+
+        <div class="timeline">
+            <div class="tl-title">学习路径 · LEARNING JOURNEY</div>
+            <div class="tl-track">
+                <div class="tl-step">
+                    <div class="dot"></div>
+                    <b>看懂</b>
+                    <span>建立AI基础概念<br />能用Prompt驱动模型</span>
+                </div>
+                <div class="tl-step">
+                    <div class="dot"></div>
+                    <b>会用</b>
+                    <span>掌握Agent与工具协同<br />用知识库做有据可查的问答</span>
+                </div>
+                <div class="tl-step">
+                    <div class="dot"></div>
+                    <b>会设计</b>
+                    <span>识别AI业务场景<br />用六步法做方案设计</span>
+                </div>
+                <div class="tl-step">
+                    <div class="dot"></div>
+                    <b>会实战</b>
+                    <span>从Prompt到Agent<br />独立交付AI小应用</span>
+                </div>
+                <div class="tl-step">
+                    <div class="dot"></div>
+                    <b>会工程</b>
+                    <span>主导企业级AI项目<br />从原理到规模化落地</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <span>© EGIS · 全员AI能力提升项目组</span>
+            <div class="slogan">让 <span class="accent">AI</span> 成为每个人的工作伙伴</div>
+            <span>Powered by EGIS-AI</span>
+        </div>
+    </div>
+</body>
+
+</html>

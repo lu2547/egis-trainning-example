@@ -1,0 +1,57 @@
+{
+  "id": "meeting_agent",
+  "name": "会议助手",
+  "description": "会议室查询、预定、删除和提醒助手。",
+  "status": "active",
+  "capabilities": [
+    {
+      "intent": "meeting.room_search",
+      "description": "按日期、时间、人数和设备条件查询可用会议室。",
+      "inputs": ["date", "start_time", "end_time", "capacity", "features"],
+      "outputs": ["rooms"],
+      "primary_tool": "meeting_room_search",
+      "skills": [],
+      "cost_class": "low"
+    },
+    {
+      "intent": "meeting.booking",
+      "description": "通过会议预定 skill 收集信息并完成会议室预定。",
+      "inputs": ["room_id", "date", "start_time", "end_time", "title", "owner", "attendees"],
+      "outputs": ["reservation"],
+      "primary_tool": "meeting_room_reserve",
+      "skills": ["meeting_booking"],
+      "cost_class": "low"
+    },
+    {
+      "intent": "meeting.cancel",
+      "description": "按预定编号删除会议室预定记录。",
+      "inputs": ["reservation_id"],
+      "outputs": ["deleted_reservation"],
+      "primary_tool": "meeting_reservation_cancel",
+      "skills": [],
+      "cost_class": "low"
+    },
+    {
+      "intent": "meeting.reminder",
+      "description": "查询即将开始的会议并生成提醒。",
+      "inputs": ["within_minutes"],
+      "outputs": ["reminders"],
+      "primary_tool": "meeting_reminders",
+      "skills": [],
+      "cost_class": "low"
+    }
+  ],
+  "tools": [
+    "meeting_room_search",
+    "meeting_reservations_query",
+    "meeting_room_reserve",
+    "meeting_reservation_cancel",
+    "meeting_reminders"
+  ],
+  "skills": [
+    "meeting_booking"
+  ],
+  "max_turns": 20,
+  "created_at": "2026-06-21T00:00:00Z",
+  "updated_at": "2026-06-21T00:00:00Z"
+}
