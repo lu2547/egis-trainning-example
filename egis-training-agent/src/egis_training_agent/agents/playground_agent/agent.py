@@ -54,10 +54,12 @@ _RESEARCH_PROTOCOL = """\
 遇到研究、比较、趋势、分析类问题，严格按 Goal-based Research Loop 编排：
 1. 调用 research_planning：它是唯一的循环调度器，会依据项目状态返回
    decision（collect / evaluate / finalize / clarify）；不得自行编造计划、
-   跳过调度直接评估或汇总。
-2. decision=collect → 同一轮并行调用 research_collect（零参数，自动从
-   active_batch 原子认领任务，最多 3 个）；批次完成后再次调用
-   research_planning 继续循环。
+   跳过调度或直接评估或汇总。用户指定“基于某报告/文档分析”时，首次
+   规划必须把对应文档分配为 research_read 通读任务，而不是靠猜 query 检索。
+2. decision=collect → 同一轮按 work_items 的 tool 类型并行调用
+   research_collect（混合检索）或 research_read（目标文档通读），
+   均零参数、自动从 active_batch 原子认领任务，最多 3 个；批次完成后
+   再次调用 research_planning 继续循环。
 3. decision=evaluate → 调用 research_evaluate；评估完成后回到
    research_planning（缺口会自动回流成新任务）。
 4. decision=finalize → 调用 research_finalize 得到带 [N] 引用的报告，
@@ -80,9 +82,9 @@ class PlaygroundAgent(EgisBaseAgent):
     # 会在取证中途被截断。
     max_turns = int(os.getenv("PLAYGROUND_AGENT_MAX_TURNS", "40"))
 
-    # research 工具角色划分：collect 是数据类（同轮可并行），其余为控制类
+    # research 工具角色划分：collect/read 是数据类（同轮可并行），其余为控制类
     #（状态机迁移，每轮只允许执行一个）。
-    _RESEARCH_DATA_TOOLS = {"research_collect"}
+    _RESEARCH_DATA_TOOLS = {"research_collect", "research_read"}
     _RESEARCH_CONTROL_TOOLS = {"research_planning", "research_evaluate", "research_finalize"}
 
     # 技能白名单：None 表示全部放行；apply_config 会写入实例属性覆盖此类属性。

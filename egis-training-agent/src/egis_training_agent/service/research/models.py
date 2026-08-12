@@ -137,6 +137,8 @@ class ResearchState:
     max_evaluation_rounds: int = 8
     active_batch: list[dict[str, Any]] = field(default_factory=list)
     last_planning: dict[str, Any] = field(default_factory=dict)
+    # 连续 resume 计数：批次无进展却反复 planning 时由调度器强令改调数据工具。
+    resume_streak: int = 0
     final_report: str = ""
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
@@ -153,6 +155,7 @@ class ResearchState:
             "max_evaluation_rounds": self.max_evaluation_rounds,
             "active_batch": self.active_batch,
             "last_planning": self.last_planning,
+            "resume_streak": self.resume_streak,
             "final_report": self.final_report,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
@@ -173,6 +176,7 @@ class ResearchState:
                 b for b in data.get("active_batch") or [] if isinstance(b, dict)
             ],
             last_planning=dict(data.get("last_planning") or {}),
+            resume_streak=int(data.get("resume_streak") or 0),
             final_report=str(data.get("final_report") or ""),
             created_at=str(data.get("created_at") or utc_now()),
             updated_at=str(data.get("updated_at") or utc_now()),

@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
+import httpx
 from ark_agentic.core.tools.base import AgentTool, ToolParameter
 from ark_agentic.core.types import (
     AgentToolResult,
@@ -29,11 +30,11 @@ from ark_agentic.core.types import (
 from pydantic import ValidationError
 
 from ..playground.config_store import KnowledgeScope
-from .gap_scheduler import schedule_evaluation_gaps
+from .gap_scheduler import resolve_full_document_state, schedule_evaluation_gaps
 from .models import EvidenceUnit, ResearchGoal, ResearchState, Subgoal
 from .project_store import ResearchProjectStore
 from .reasoner import ResearchReasoner, ReviewSpec, planning_system_hint
-from .retriever import EkRetriever
+from .retriever import EK_API_BASE, EkRetriever
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,61 @@ def _scope_dict(scope: KnowledgeScope) -> dict[str, Any]:
     }
 
 
+async def _scope_catalog(scope: KnowledgeScope) -> list[dict[str, Any]]:
+    """授权文档目录（真实 id + 名称）：首次规划接地与 read 目标解析用。
+
+    边界与 collect 的检索 filter 一致：指定了目录（tag）则只收目录内文档，
+    否则收整库；再按 document_ids 收窄。
+    """
+    documents: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    async with httpx.AsyncClient(timeout=15) as client:
+        for lib_id in scope.library_ids:
+            suffixes = (
+                [f"?id_tag={t}" for t in scope.tag_ids] if scope.tag_ids else [""]
+            )
+            for suffix in suffixes:
+                try:
+                    resp = await client.get(
+                        f"{EK_API_BASE}/libraries/{lib_id}/documents{suffix}"
+                    )
+                    resp.raise_for_status()
+                    for doc in resp.json() or []:
+                        doc_id = str(doc.get("id_document") or "")
+                        if doc_id and doc_id not in seen:
+                            seen.add(doc_id)
+                            documents.append({
+                                "id": doc_id,
+                                "name": str(doc.get("file_name") or ""),
+                            })
+                except Exception as exc:  # noqa: BLE001 — 单目录拉取失败不阻断规划
+                    logger.warning("[research] catalog fetch failed (%s%s): %s", lib_id, suffix, exc)
+    if scope.document_ids:
+        allowed = set(scope.document_ids)
+        documents = [d for d in documents if d["id"] in allowed]
+    return documents
+
+
+def _no_unclaimed_result(call_id: str, state: ResearchState, tool_name: str) -> AgentToolResult:
+    """数据工具认领先 noop：给出批次剩余任务的确切工具名，纠正模型调错工具。"""
+    tools_needed = sorted({
+        str(i.get("tool") or "research_collect") for i in state.active_batch
+    })
+    if tools_needed:
+        instruction = (
+            f"{tool_name} 当前没有可认领任务；批次剩余任务需调用："
+            f"{', '.join(tools_needed)}（零参数）。请立即改调对应工具。"
+        )
+        next_action = tools_needed[0]
+    else:
+        instruction = "批次已空，请调用 research_planning 继续循环。"
+        next_action = "research_planning"
+    return _result(call_id, {
+        "decision": "noop", "reason": "no_unclaimed_work",
+        "phase": state.phase, "next": next_action, "instruction": instruction,
+    }, state)
+
+
 # ── Planning：循环调度器 ──────────────────────────────────────
 
 class ResearchPlanningTool(AgentTool):
@@ -161,7 +217,11 @@ class ResearchPlanningTool(AgentTool):
                     state = ResearchState(
                         project_id=sid,
                         goal=ResearchGoal(question=question),
-                        retrieval_scope=_scope_dict(scope),
+                        retrieval_scope={
+                            **_scope_dict(scope),
+                            # 持久化授权目录：规划接地 + read 目标延迟解析都用它
+                            "documents": await _scope_catalog(scope),
+                        },
                     )
                     self.store.save(state)
 
@@ -173,6 +233,7 @@ class ResearchPlanningTool(AgentTool):
                             "instruction": planning_system_hint(),
                             **self._planning_context(state),
                         },
+                        catalog=state.retrieval_scope.get("documents") or [],
                     )
                     self._apply_plan(state, spec.plan)
                     payload = self._flow_action(state)
@@ -212,11 +273,24 @@ class ResearchPlanningTool(AgentTool):
             return {"decision": "finalize", "reason": "evaluation_round_limit"}
         if state.active_batch:
             state.phase = "collecting"
-            return {
+            # 熔断：批次无进展（无认领）却连续 resume → 强令改调数据工具，
+            # 避免模型在 planning 上空转死循环。连击在 claim 成功时清零。
+            state.resume_streak += 1
+            tools_needed = sorted({
+                str(i.get("tool") or "research_collect") for i in state.active_batch
+            })
+            payload = {
                 "decision": "collect",
                 "reason": "resume_active_batch",
                 "work_items": self._public_work_items(state.active_batch),
             }
+            if state.resume_streak >= 2:
+                payload["instruction"] = (
+                    "禁止再次调用 research_planning：批次任务尚未执行。立即同轮"
+                    f"并行调用 {', '.join(tools_needed)}（各零参数），每个 work "
+                    "item 按其 tool 字段选择对应工具，全部完成后再回到 planning。"
+                )
+            return payload
         if not state.goal.subgoals:
             return None
 
@@ -247,6 +321,7 @@ class ResearchPlanningTool(AgentTool):
                     for subgoal_id, unit_id in queued[:3]
                 ]
                 state.active_batch = work
+                state.resume_streak = 0
                 state.phase = "collecting"
                 return {
                     "decision": "collect",
@@ -279,7 +354,10 @@ class ResearchPlanningTool(AgentTool):
     @staticmethod
     def _public_work_items(work: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [
-            {"query": str((item.get("arguments") or {}).get("query") or "")}
+            {
+                "tool": str(item.get("tool") or "research_collect"),
+                "query": str((item.get("arguments") or {}).get("query") or ""),
+            }
             for item in work
         ]
 
@@ -314,13 +392,19 @@ class ResearchPlanningTool(AgentTool):
             for unit in spec.units:
                 if not unit.id or unit.id in existing_units:
                     continue
+                inputs: dict[str, Any] = {}
+                if unit.tool == "research_read" and str(unit.knowledge_id or ""):
+                    # 规划已从 authorized_catalog 对应到真实文档 → 直接锁定
+                    inputs = {"knowledge_id": str(unit.knowledge_id), "cursor": 0}
                 subgoal.units.append(
-                    EvidenceUnit(id=unit.id, objective=unit.objective, query=unit.query)
+                    EvidenceUnit(
+                        id=unit.id, objective=unit.objective, query=unit.query,
+                        tool=unit.tool, inputs=inputs,
+                    )
                 )
                 existing_units.add(unit.id)
 
-    @staticmethod
-    def _hydrate_work(state: ResearchState, subgoal_id: str, unit_id: str) -> dict[str, Any]:
+    def _hydrate_work(self, state: ResearchState, subgoal_id: str, unit_id: str) -> dict[str, Any]:
         for subgoal in state.goal.subgoals:
             if subgoal.id != subgoal_id:
                 continue
@@ -331,11 +415,37 @@ class ResearchPlanningTool(AgentTool):
                     raise ValueError(f"Evidence Unit 不可重复调度: {subgoal_id}/{unit_id}")
                 unit.status = "running"
                 subgoal.status = "collecting"
+                tool_name = (
+                    unit.tool if unit.tool in {"research_collect", "research_read"}
+                    else "research_collect"
+                )
+                if tool_name == "research_read":
+                    arguments = dict(unit.inputs)
+                    if not str(arguments.get("knowledge_id") or ""):
+                        # 延迟解析：只从持久项目状态取文档/cursor
+                        arguments = resolve_full_document_state(
+                            subgoal,
+                            self.store.evidence_for_subgoal(state, subgoal_id),
+                            state=state,
+                            query=unit.query,
+                        )
+                        if not str(arguments.get("knowledge_id") or ""):
+                            # 无法解析全文目标 → 降级为混合检索
+                            unit.tool = "research_collect"
+                            tool_name = "research_collect"
+                            arguments = {"query": unit.query}
+                        else:
+                            unit.inputs = dict(arguments)
+                    if tool_name == "research_read":
+                        arguments.setdefault("cursor", 0)
+                        arguments["query"] = unit.query
+                else:
+                    arguments = {"query": unit.query}
                 return {
                     "subgoal_id": subgoal_id,
                     "unit_id": unit_id,
-                    "tool": "research_collect",
-                    "arguments": {"query": unit.query},
+                    "tool": tool_name,
+                    "arguments": arguments,
                     "claim_status": "queued",
                 }
         raise ValueError(f"未知 work item: {subgoal_id}/{unit_id}")
@@ -351,7 +461,7 @@ class ResearchPlanningTool(AgentTool):
             "clarify": "需要补充资料范围",
         }.get(decision, decision)
         next_action = {
-            "collect": "同轮并行调用 research_collect（零参数）完成批次后回到 research_planning",
+            "collect": "同轮按 work_items 的 tool 并行调用 research_collect/research_read（零参数），完成批次后回到 research_planning",
             "evaluate": "research_evaluate",
             "finalize": "research_finalize",
             "clarify": "向用户询问",
@@ -396,11 +506,7 @@ class ResearchCollectTool(AgentTool):
                 "next": "research_planning",
             })
         if work is None:
-            next_action = "finish_active_batch" if state.active_batch else "research_planning"
-            return _result(tool_call.id, {
-                "decision": "noop", "reason": "no_unclaimed_work",
-                "phase": state.phase, "next": next_action,
-            }, state)
+            return _no_unclaimed_result(tool_call.id, state, self.name)
 
         subgoal_id = str(work.get("subgoal_id") or "")
         unit_id = str(work.get("unit_id") or "")
@@ -467,6 +573,144 @@ class ResearchCollectTool(AgentTool):
         )
 
 
+# ── Read：零参数分页全文通读 ────────────────────────────────
+
+class ResearchReadTool(AgentTool):
+    name = "research_read"
+    description = (
+        "研究通读（零参数）：从当前 active_batch 原子认领一个全文任务，"
+        "读取目标文档的连续 25 块并写入正文、引用与 next_cursor；"
+        "同一轮可并行调用，最多 3 个。"
+    )
+    output_state_keys = (STATE_KEY,)
+    data_source = True
+    thinking_hint = "正在通读目标文档…"
+    parameters = []
+    _PAGE = 25
+
+    def __init__(self, *, store: ResearchProjectStore) -> None:
+        self.store = store
+
+    async def execute(self, tool_call: ToolCall, context: dict[str, Any] | None = None) -> AgentToolResult:
+        sid = _session_id(context)
+        if not sid:
+            return AgentToolResult.json_result(tool_call.id, {
+                "decision": "noop", "reason": "research_project_not_initialized",
+                "next": "research_planning",
+            })
+        # 认领短锁：pop 一个未认领 work item 并置 running，立即落盘。
+        async with self.store.locked(sid):
+            state, work = self.store.claim_active_work(sid, self.name, tool_call.id)
+            if state is not None:
+                self.store.save(state)
+        if state is None:
+            return AgentToolResult.json_result(tool_call.id, {
+                "decision": "noop", "reason": "research_project_not_initialized",
+                "next": "research_planning",
+            })
+        if work is None:
+            return _no_unclaimed_result(tool_call.id, state, self.name)
+
+        subgoal_id = str(work.get("subgoal_id") or "")
+        unit_id = str(work.get("unit_id") or "")
+        arguments = dict(work.get("arguments") or {})
+        knowledge_id = str(arguments.get("knowledge_id") or "").strip()
+        cursor = max(0, int(arguments.get("cursor") or 0))
+        query = str(arguments.get("query") or "")
+        # 拉取在锁外执行，保持同批并行。
+        error, title = "", ""
+        hits: list[dict[str, Any]] = []
+        total, next_cursor = 0, None
+        try:
+            if not knowledge_id:
+                raise ValueError("knowledge_id 缺失")
+            authorized = {
+                str(d.get("id") or "")
+                for d in (state.retrieval_scope.get("documents") or [])
+                if isinstance(d, dict)
+            }
+            if authorized and knowledge_id not in authorized:
+                raise ValueError("目标文档不在已授权的资料范围内")
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.get(f"{EK_API_BASE}/documents/{knowledge_id}")
+                if resp.status_code != 200:
+                    raise ValueError("目标文档不存在")
+                title = str((resp.json() or {}).get("file_name") or "")
+                resp = await client.get(f"{EK_API_BASE}/documents/{knowledge_id}/chunks")
+                resp.raise_for_status()
+                chunks = resp.json() or []
+            total = len(chunks)
+            page = chunks[cursor:cursor + self._PAGE]
+            next_offset = cursor + len(page)
+            next_cursor = next_offset if next_offset < total else None
+            hits = [
+                {
+                    "file_name": title,
+                    "chunk_index": c.get("chunk_index"),
+                    "content": str(c.get("content") or ""),
+                }
+                for c in page
+            ]
+        except Exception as exc:  # noqa: BLE001 — 失败也必须关闭 Unit
+            error = f"{type(exc).__name__}: {exc}"
+            logger.warning("[research] read failed for %s/%s: %s", subgoal_id, unit_id, exc)
+        outcome = "error" if error else ("evidence" if hits else "not_found")
+        evidence = {
+            "tool": self.name,
+            "query": query,
+            "content": {
+                "knowledge_id": knowledge_id,
+                "doc_title": title,
+                "cursor": cursor,
+                "total_chunks": total,
+                "next_cursor": next_cursor,
+            },
+            "references": (
+                [{"knowledge_id": knowledge_id, "doc_title": title, "score": 1.0}]
+                if hits else []
+            ),
+            "next_cursor": next_cursor,
+            "hits": hits,
+            "error": error,
+        }
+        # 记录短锁：写证据、置终态、清 batch 残留。
+        async with self.store.locked(sid):
+            state = self.store.record_evidence(sid, subgoal_id, unit_id, outcome, evidence)
+        if state is None:
+            return AgentToolResult.error_result(tool_call.id, "研究项目状态丢失", tool_name=self.name)
+        next_action = "finish_active_batch" if state.active_batch else "research_planning"
+        snippet = "\n".join(
+            f"- 块{h['chunk_index']}：{h['content'][:200]}" for h in hits[:5]
+        ) or "（无内容）"
+        more = f"，next_cursor={next_cursor}（可补读后续页）" if next_cursor is not None else "，已读完"
+        return _result(
+            tool_call.id,
+            {
+                "decision": "read",
+                "subgoal_id": subgoal_id,
+                "unit_id": unit_id,
+                "knowledge_id": knowledge_id,
+                "doc_title": title,
+                "cursor": cursor,
+                "total_chunks": total,
+                "next_cursor": next_cursor,
+                "outcome": outcome,
+                "next": next_action,
+            },
+            state,
+            f"[tool:research_read status={'error' if error else 'ok'}] "
+            f"{subgoal_id}/{unit_id}（{outcome}）《{title}》读 {len(hits)}/{total} 块{more}，"
+            f"下一步：{next_action}：\n{snippet}",
+            _trace_payload(
+                self.name,
+                "read",
+                state.research_turn,
+                f"通读 · {title or knowledge_id or '失败'}",
+                f"{subgoal_id}/{unit_id}　《{title}》块 {cursor}-{cursor + len(hits)}/{total}{more}\n{snippet}",
+            ),
+        )
+
+
 # ── Evaluate：逐子目标独立评分 ────────────────────────────────
 
 class ResearchEvaluateTool(AgentTool):
@@ -525,7 +769,13 @@ class ResearchEvaluateTool(AgentTool):
                         subgoal.status = "partial"
                     reviews.append({"subgoal_id": subgoal_id, "evaluation": evaluation})
                     self.store.save(state)
-                scheduled = schedule_evaluation_gaps(state)
+                scheduled = schedule_evaluation_gaps(
+                    state,
+                    {
+                        sg.id: self.store.evidence_for_subgoal(state, sg.id)
+                        for sg in state.goal.subgoals
+                    },
+                )
                 state.evaluation_round += 1
                 state.phase = "planning"
                 state.active_batch = []
@@ -676,6 +926,7 @@ def create_research_tools(
     return [
         ResearchPlanningTool(store=store, reasoner=reasoner, get_scope=get_scope),
         ResearchCollectTool(store=store, retriever=EkRetriever()),
+        ResearchReadTool(store=store),
         ResearchEvaluateTool(store=store, reasoner=reasoner),
         ResearchFinalizeTool(store=store, reasoner=reasoner),
     ]

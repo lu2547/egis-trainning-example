@@ -57,6 +57,8 @@ class ResearchProjectStore:
             item["claimed_by"] = claim_id
             work = state.active_batch.pop(index)
             self._set_unit_status(state, work, "running")
+            # 批次有实际推进 → 清零 resume 连击（供 planning 熔断判断）
+            state.resume_streak = 0
             return state, work
         return state, None
 
