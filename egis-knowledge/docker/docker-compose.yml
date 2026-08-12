@@ -1,0 +1,101 @@
+# egis-knowledge 开发环境 Docker 编排（Milvus + PostgreSQL）
+#
+# Windows 用法:
+#   cd docker
+#   docker compose up -d
+#
+# 停止:
+#   docker compose down          # 保留数据
+#   docker compose down -v      # 同时删除数据卷（清空所有数据）
+#
+# 端口:
+#   Milvus gRPC   19530  （应用连接）
+#   Milvus 管理   9091   （健康检查 / Attu）
+#   MinIO 控制台  9001   （浏览器访问, 账号 minioadmin/minioadmin）
+#   PostgreSQL   5432   （weknora/weknora123）
+
+services:
+  # ─── Milvus 元数据存储 ───
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.16
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - milvus-etcd:/etcd
+    command: >-
+      etcd
+      -advertise-client-urls=http://etcd:2379
+      -listen-client-urls http://0.0.0.0:2379
+      --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      start_period: 10s
+
+  # ─── Milvus 对象存储 ───
+  minio:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    volumes:
+      - milvus-minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health/live"]
+      interval: 30s
+      timeout: 20s
+      start_period: 30s
+
+  # ─── Milvus 向量数据库 ───
+  milvus:
+    image: milvusdb/milvus:v2.6.11
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    volumes:
+      - milvus-data:/var/lib/milvus
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      start_period: 90s
+
+  # ─── PostgreSQL 关系数据库 ───
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: weknora
+      POSTGRES_PASSWORD: weknora123
+      POSTGRES_DB: weknora
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      # 首次启动自动执行 schema.sql 建表
+      # （仅在数据卷为空时执行, 已有数据不会重复执行）
+      - ../src/egis_knowledge/repository/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weknora -d weknora"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  milvus-etcd:
+  milvus-minio:
+  milvus-data:
+  pg-data:

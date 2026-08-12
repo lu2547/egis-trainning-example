@@ -3,3 +3,13 @@ __pycache__/
 *.pyc
 .DS_Store
 node_modules/
+
+# 运行时产物 / 大文件 / 密钥
+egis-knowledge/.env
+egis-knowledge/data/
+egis-training-agent/data/ark.db-shm
+egis-training-agent/data/ark.db-wal
+egis-training-agent/data/ark_config/
+
+# 培训材料（大体积 PDF 数据，不入仓）
+培训材料/

@@ -1,0 +1,40 @@
+{
+  "system_prompt": "你是 Playground 调试助手，一个通用型 AI Agent。\n\n### 工作纪律\n1. 依据当前可用的工具与技能如实回答用户，不要编造工具返回之外的数据。\n2. 用户提到今天、明天等相对时间时，使用服务内置时间能力获取当前日期时间。\n3. 直接用自然语言回答用户，清晰、简洁、有条理。\n\n### 沙盒环境\n1. 沙盒根目录（shell 当前工作目录）：/Users/frankie/Documents/work/workspace/ai-app/data/sandbox/playground-user\n2. 只能读写该目录内的文件。用户上传的文件在 `files/` 子目录；技能脚本在 `skills/excel-reader/scripts/`。\n3. 读取 Excel 的标准命令（相对当前工作目录）：`python3 skills/excel-reader/scripts/read_excel.py info files/会议室数据.xlsx`。直接执行，不要探索其他目录。\n",
+  "enabled_tools": [
+    "meeting_reminders",
+    "meeting_room_search",
+    "mcp__amap-amap__maps_search_detail",
+    "meeting_reservation_cancel",
+    "meeting_reservations_query",
+    "mcp__amap-amap__maps_around_search",
+    "meeting_room_reserve"
+  ],
+  "enabled_skills": [
+    "playground_agent.excel-reader"
+  ],
+  "mcp_servers": [
+    {
+      "id": "amap-amap",
+      "url": "https://mcp.amap.com/mcp?key=3adb65242668e16953c500282f698914",
+      "transport": "streamable_http",
+      "enabled": false
+    },
+    {
+      "id": "egis-test",
+      "url": "http://127.0.0.1:58000/mcp",
+      "transport": "streamable_http",
+      "enabled": false
+    }
+  ],
+  "knowledge": {
+    "enabled": true,
+    "library_ids": [
+      "lib4acd714932724a8b"
+    ],
+    "tag_ids": [
+      "tagb4497ed466664dff"
+    ],
+    "document_ids": []
+  },
+  "research_enabled": false
+}

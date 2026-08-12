@@ -1,0 +1,17 @@
+{
+    "id": "playground_agent",
+    "name": "Playground 调试助手",
+    "description": "通用型调试助手，支持实时调整 SystemPrompt、工具、技能与 MCP 服务。",
+    "status": "active",
+    "capabilities": [],
+    "tools": [
+        "meeting_room_search",
+        "meeting_reservations_query",
+        "meeting_room_reserve",
+        "meeting_reservation_cancel",
+        "meeting_reminders"
+    ],
+    "max_turns": 20,
+    "created_at": "2026-06-21T00:00:00Z",
+    "updated_at": "2026-06-21T00:00:00Z"
+}
